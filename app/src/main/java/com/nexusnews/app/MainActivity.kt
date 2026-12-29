@@ -316,6 +316,10 @@ private fun NewsScreen(
 
 @Composable
 private fun NewsCard(item: NewsItem, saved: Boolean, onOpen: () -> Unit, onSave: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var showSummary by remember { mutableStateOf(false) }
+    var summarizing by remember { mutableStateOf(false) }
+    var summaryText by remember { mutableStateOf("") }
     GlassCard(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(7.dp).clip(CircleShape).background(sourceColor(item.source)))
@@ -323,6 +327,20 @@ private fun NewsCard(item: NewsItem, saved: Boolean, onOpen: () -> Unit, onSave:
             Text(item.source, color = sourceColor(item.source), fontSize = 12.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
             Text(item.published.ifBlank { "تازه" }, color = Color(0xFF8F9DB6), fontSize = 10.sp, maxLines = 1)
+            IconButton(onClick = {
+                scope.launch {
+                    summarizing = true
+                    val articleText = withContext(Dispatchers.IO) {
+                        runCatching { fetchArticleBody(item.link, item.description, item.image).text }.getOrDefault(item.description)
+                    }
+                    summaryText = createSmartSummary(item.title, articleText)
+                    summarizing = false
+                    showSummary = true
+                }
+            }, modifier = Modifier.size(34.dp), enabled = !summarizing) {
+                if (summarizing) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color(0xFF9FC4FF))
+                else Icon(Icons.Outlined.AutoAwesome, "خلاصه هوشمند", tint = Color(0xFF7DE2D1), modifier = Modifier.size(19.dp))
+            }
             IconButton(onClick = onSave, modifier = Modifier.size(34.dp)) {
                 Icon(if (saved) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder, null, tint = Color(0xFFB9D2FF), modifier = Modifier.size(19.dp))
             }
@@ -349,6 +367,20 @@ private fun NewsCard(item: NewsItem, saved: Boolean, onOpen: () -> Unit, onSave:
             Spacer(Modifier.weight(1f))
             Text("مشاهده در منبع اصلی", color = Color(0xFF7787A5), fontSize = 10.sp)
         }
+    }
+    if (showSummary) {
+        AlertDialog(
+            onDismissRequest = { showSummary = false },
+            title = { Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.AutoAwesome, null, tint = Color(0xFF7DE2D1))
+                Spacer(Modifier.width(8.dp))
+                Text("خلاصه هوشمند خبر")
+            } },
+            text = { Text(summaryText, color = Color(0xFFE0E7F4), lineHeight = 25.sp) },
+            confirmButton = { TextButton(onClick = { showSummary = false }) { Text("بستن") } },
+            containerColor = Color(0xFF18233A),
+            titleContentColor = Color.White
+        )
     }
 }
 
@@ -396,6 +428,16 @@ private fun ArticleScreen(item: NewsItem, saved: Boolean, onBack: () -> Unit, on
     var body by remember(item.link) { mutableStateOf<ArticleBody?>(null) }
     var loading by remember(item.link) { mutableStateOf(true) }
     var failure by remember(item.link) { mutableStateOf<String?>(null) }
+    var ttsEngine by remember { mutableStateOf<TextToSpeech?>(null) }
+    DisposableEffect(context) {
+        val engine = TextToSpeech(context) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                engineLanguage@ run { ttsEngine?.language = Locale("fa", "IR") }
+            }
+        }
+        ttsEngine = engine
+        onDispose { engine.stop(); engine.shutdown(); ttsEngine = null }
+    }
     LaunchedEffect(item.link) {
         loading = true
         failure = null
@@ -410,6 +452,11 @@ private fun ArticleScreen(item: NewsItem, saved: Boolean, onBack: () -> Unit, on
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onBack) { Text("بازگشت") }
             Spacer(Modifier.weight(1f))
+            IconButton(onClick = {
+                val speech = body?.text?.takeIf { it.isNotBlank() } ?: item.description
+                if (speech.isNotBlank()) ttsEngine?.speak(speech, TextToSpeech.QUEUE_FLUSH, null, "nexus-news")
+            }) { Icon(Icons.Outlined.VolumeUp, "خواندن خبر", tint = Color(0xFF7DE2D1)) }
+            IconButton(onClick = { ttsEngine?.stop() }) { Icon(Icons.Outlined.Stop, "توقف خواندن", tint = Color(0xFFFF9EAA)) }
             IconButton(onClick = onSave) { Icon(if (saved) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder, null, tint = Color(0xFFB9D2FF)) }
             IconButton(onClick = { openExternal(context, item.link) }) { Icon(Icons.Outlined.OpenInNew, null, tint = Color(0xFFB9D2FF)) }
         }
@@ -509,6 +556,37 @@ private fun fetchArticleBody(link: String, fallback: String, fallbackImage: Stri
     }
     if (extracted.isBlank()) extracted = fallback
     return ArticleBody(extracted.take(40000), image)
+}
+
+
+private fun createSmartSummary(title: String, rawText: String): String {
+    val clean = rawText.replace(Regex("\\s+"), " ").trim()
+    if (clean.isBlank()) return "متن کافی برای خلاصه‌سازی در دسترس نیست. لطفاً خبر را از منبع اصلی باز کنید."
+    val sentences = clean.split(Regex("(?<=[.!؟])\\s+")).map { it.trim() }
+        .filter { it.length in 35..500 }.distinct()
+    if (sentences.size <= 2) return clean.take(900)
+    val terms = clean.lowercase().split(Regex("[^\\p{L}\\p{N}]+"))
+        .filter { it.length > 3 }.groupingBy { it }.eachCount()
+    val scored = sentences.mapIndexed { index, sentence ->
+        val words = sentence.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length > 3 }
+        val score = words.sumOf { (terms[it] ?: 0).coerceAtMost(5) } / (words.size + 1.0) +
+            (if (index == 0) 1.2 else 0.0) + (if (sentence.length in 80..260) 0.7 else 0.0)
+        sentence to score
+    }
+    val chosen = scored.sortedByDescending { it.second }.take(3).map { it.first }
+    val ordered = sentences.filter { it in chosen }
+    return (listOf(title) + ordered).joinToString("\\n\\n").take(1100)
+}
+
+private fun ageMillis(label: String): Long = when (label) {
+    "یک ساعت" -> 60L * 60 * 1000
+    "۲۴ ساعت" -> 24L * 60 * 60 * 1000
+    "یک هفته" -> 7L * 24 * 60 * 60 * 1000
+    "یک ماه" -> 30L * 24 * 60 * 60 * 1000
+    "سه ماه" -> 90L * 24 * 60 * 60 * 1000
+    "شش ماه" -> 180L * 24 * 60 * 60 * 1000
+    "یک سال" -> 365L * 24 * 60 * 60 * 1000
+    else -> Long.MAX_VALUE
 }
 
 private fun sourceColor(source: String): Color = sources.firstOrNull { it.name == source }?.color ?: Color(0xFF9FC4FF)
