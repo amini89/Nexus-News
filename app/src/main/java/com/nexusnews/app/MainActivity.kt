@@ -36,6 +36,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -60,6 +63,7 @@ private data class NewsItem(
     val title: String, val link: String, val description: String,
     val published: String, val image: String?, val source: String
 )
+private data class ArticleBody(val text: String, val image: String?)
 private val sources = listOf(
     FeedSource("BBC فارسی", "https://feeds.bbci.co.uk/persian/rss.xml", Color(0xFFE84A58)),
     FeedSource("صدای آمریکا", "https://ir.voanews.com/api/zbtpil-vomx-tpeqiyp", Color(0xFF4D9BFF)),
@@ -130,7 +134,8 @@ private fun NexusNewsApp() {
         primary = Color(0xFF91B7FF), secondary = Color(0xFF7DE2D1),
         background = Color(0xFF0A0F1E), surface = Color(0xFF151D31),
         onBackground = Color(0xFFF3F6FF), onSurface = Color(0xFFF3F6FF)
-    )) {
+    ), typography = Typography(defaultFontFamily = FontFamily.SansSerif)) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Box(Modifier.fillMaxSize()) {
             AppBackdrop()
             when {
@@ -170,6 +175,7 @@ private fun NexusNewsApp() {
                     }
                 }
             }
+        }
         }
     }
 }
@@ -355,6 +361,19 @@ private fun LiveChannelsScreen(modifier: Modifier, onSelect: (LiveChannel) -> Un
 @Composable
 private fun ArticleScreen(item: NewsItem, saved: Boolean, onBack: () -> Unit, onSave: () -> Unit) {
     val context = LocalContext.current
+    var body by remember(item.link) { mutableStateOf<ArticleBody?>(null) }
+    var loading by remember(item.link) { mutableStateOf(true) }
+    var failure by remember(item.link) { mutableStateOf<String?>(null) }
+    LaunchedEffect(item.link) {
+        loading = true
+        failure = null
+        try {
+            body = withContext(Dispatchers.IO) { fetchArticleBody(item.link, item.description, item.image) }
+            if (body?.text.isNullOrBlank()) failure = "متن قابل استخراج نبود؛ نسخه اصلی خبر را باز کنید."
+        } catch (_: Exception) {
+            failure = "دریافت متن کامل خبر ممکن نشد. نسخه اصلی خبر در دسترس است."
+        } finally { loading = false }
+    }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onBack) { Text("بازگشت") }
@@ -362,29 +381,34 @@ private fun ArticleScreen(item: NewsItem, saved: Boolean, onBack: () -> Unit, on
             IconButton(onClick = onSave) { Icon(if (saved) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder, null, tint = Color(0xFFB9D2FF)) }
             IconButton(onClick = { openExternal(context, item.link) }) { Icon(Icons.Outlined.OpenInNew, null, tint = Color(0xFFB9D2FF)) }
         }
-        Column(Modifier.padding(horizontal = 18.dp)) {
-            Text(item.source, color = sourceColor(item.source), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(6.dp))
-            Text(item.title, color = Color.White, fontSize = 20.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(8.dp))
-            Text("متن کامل و نسخه اصلی خبر از وب‌سایت ناشر:", color = Color(0xFF9EABC4), fontSize = 12.sp)
-        }
-        Spacer(Modifier.height(10.dp))
-        AndroidView(
-            modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 10.dp).clip(RoundedCornerShape(18.dp)),
-            factory = { ctx ->
-                WebView(ctx).apply {
-                    settings.javaScriptEnabled = true
-                    settings.domStorageEnabled = true
-                    settings.loadsImagesAutomatically = true
-                    webViewClient = WebViewClient()
-                    webChromeClient = WebChromeClient()
-                    loadUrl(item.link)
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 22.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                Text(item.source, color = sourceColor(item.source), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(item.title, color = Color.White, fontSize = 22.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold)
+                Text(item.published, color = Color(0xFF9EABC4), fontSize = 11.sp)
+            }
+            if (loading) {
+                item { Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Color(0xFF9FC4FF)) } }
+            } else {
+                if (!body?.image.isNullOrBlank()) {
+                    item { AsyncImage(model = body!!.image, contentDescription = item.title, modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp).clip(RoundedCornerShape(18.dp))) }
+                }
+                if (!failure.isNullOrBlank()) item { Text(failure!!, color = Color(0xFFFFC58C), fontSize = 13.sp) }
+                if (!body?.text.isNullOrBlank()) {
+                    item { Text(body!!.text, color = Color(0xFFE0E7F4), fontSize = 16.sp, lineHeight = 30.sp) }
+                }
+                item {
+                    GlassCard(Modifier.fillMaxWidth()) {
+                        Text("منبع اصلی خبر", color = Color.White, fontWeight = FontWeight.Bold)
+                        Text(item.link, color = Color(0xFF9FC4FF), fontSize = 11.sp)
+                        TextButton(onClick = { openExternal(context, item.link) }) { Text("بازکردن در وب‌سایت ناشر") }
+                    }
                 }
             }
-        )
-        TextButton(onClick = { openExternal(context, item.link) }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-            Text("بازکردن خبر در مرورگر", color = Color(0xFF9FC4FF))
         }
     }
 }
@@ -430,6 +454,29 @@ private fun LivePlayerScreen(channel: LiveChannel, onBack: () -> Unit) {
             }
         }
     }
+}
+
+private fun fetchArticleBody(link: String, fallback: String, fallbackImage: String?): ArticleBody {
+    val document = org.jsoup.Jsoup.connect(link)
+        .userAgent("Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131 Mobile Safari/537.36")
+        .timeout(18000)
+        .get()
+    val image = document.selectFirst("meta[property=og:image]")?.attr("content")
+        ?.takeIf { it.startsWith("http") }
+        ?: document.selectFirst("article img, [itemprop=articleBody] img, .article-body img, .story-body img")?.absUrl("src")
+        ?: fallbackImage
+    val candidates = listOf("article", "[itemprop=articleBody]", ".article-body", ".story-body", ".article-content", ".content__body", ".body-container")
+    var extracted = ""
+    for (selector in candidates) {
+        val node = document.selectFirst(selector) ?: continue
+        node.select("script,style,noscript,nav,aside,form,button,figure figcaption").remove()
+        val paragraphs = node.select("p").map { it.text().trim() }.filter { it.length > 35 }
+        val text = paragraphs.joinToString("\n\n")
+        if (text.length > extracted.length) extracted = text
+        if (extracted.length > 500) break
+    }
+    if (extracted.isBlank()) extracted = fallback
+    return ArticleBody(extracted.take(40000), image)
 }
 
 private fun sourceColor(source: String): Color = sources.firstOrNull { it.name == source }?.color ?: Color(0xFF9FC4FF)
