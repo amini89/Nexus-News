@@ -575,7 +575,7 @@ private fun createSmartSummary(title: String, rawText: String): String {
     }
     val chosen = scored.sortedByDescending { it.second }.take(3).map { it.first }
     val ordered = sentences.filter { it in chosen }
-    return (listOf(title) + ordered).joinToString("\\n\\n").take(1100)
+    return (listOf(title) + ordered).joinToString("\n\n").take(1100)
 }
 
 private fun ageMillis(label: String): Long = when (label) {
