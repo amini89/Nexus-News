@@ -32,6 +32,11 @@ jobs:
         with:
           gradle-version: "8.9"
 
+      - name: Download Vazirmatn font
+        run: |
+          mkdir -p app/src/main/res/font
+          curl -L --fail --retry 3 "https://raw.githubusercontent.com/google/fonts/main/ofl/vazirmatn/Vazirmatn%5Bwght%5D.ttf" -o app/src/main/res/font/vazirmatn.ttf
+
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
 
