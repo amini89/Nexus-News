@@ -432,7 +432,7 @@ private fun ArticleScreen(item: NewsItem, saved: Boolean, onBack: () -> Unit, on
     DisposableEffect(context) {
         val engine = TextToSpeech(context) { status ->
             if (status == TextToSpeech.SUCCESS) {
-                ttsEngine?.language = Locale("fa", "IR")
+                ttsEngine?.setLanguage(Locale("fa", "IR"))
             }
         }
         ttsEngine = engine
