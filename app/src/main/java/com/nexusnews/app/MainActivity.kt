@@ -40,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalContext
@@ -75,9 +76,9 @@ private val sources = listOf(
 )
 private data class LiveChannel(val name: String, val url: String, val color: Color, val detail: String, val fallbackUrl: String? = null)
 private val liveChannels = listOf(
-    LiveChannel("BBC فارسی", "https://www.youtube.com/@BBCNewsPersian/live", Color(0xFFE84A58), "پخش زنده شبکه بی‌بی‌سی فارسی"),
-    LiveChannel("VOA فارسی", "https://www.youtube.com/@VOAFarsi/live", Color(0xFF4D9BFF), "پخش زنده تلویزیون صدای آمریکا"),
-    LiveChannel("ایران اینترنشنال", "https://www.youtube.com/@IRANINTL/live", Color(0xFFFF9F43), "پخش زنده شبکه ایران اینترنشنال")
+    LiveChannel("BBC فارسی", "https://www.bbc.com/persian", Color(0xFFE84A58), "پخش زنده از وب‌سایت رسمی بی‌بی‌سی فارسی"),
+    LiveChannel("VOA فارسی", "https://ir.voanews.com/live/video/86/8075068", Color(0xFF4D9BFF), "پخش زنده از وب‌سایت رسمی صدای آمریکا"),
+    LiveChannel("ایران اینترنشنال", "https://www.iranintl.com/fa/live", Color(0xFFFF9F43), "پخش زنده از وب‌سایت رسمی ایران اینترنشنال")
 )
 
 class MainActivity : ComponentActivity() {
@@ -141,7 +142,7 @@ private fun NexusNewsApp() {
     )) {
         CompositionLocalProvider(
             LocalLayoutDirection provides LayoutDirection.Rtl,
-            LocalTextStyle provides LocalTextStyle.current.copy(fontFamily = FontFamily.SansSerif)
+            LocalTextStyle provides LocalTextStyle.current.copy(fontFamily = FontFamily(Font(R.font.vazirmatn, FontWeight.Normal), Font(R.font.vazirmatn, FontWeight.Medium), Font(R.font.vazirmatn, FontWeight.Bold)))
         ) {
         Box(Modifier.fillMaxSize()) {
             AppBackdrop()
