@@ -138,8 +138,11 @@ private fun NexusNewsApp() {
         primary = Color(0xFF91B7FF), secondary = Color(0xFF7DE2D1),
         background = Color(0xFF0A0F1E), surface = Color(0xFF151D31),
         onBackground = Color(0xFFF3F6FF), onSurface = Color(0xFFF3F6FF)
-    ), typography = Typography(defaultFontFamily = FontFamily.SansSerif)) {
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+    )) {
+        CompositionLocalProvider(
+            LocalLayoutDirection provides LayoutDirection.Rtl,
+            LocalTextStyle provides LocalTextStyle.current.copy(fontFamily = FontFamily.SansSerif)
+        ) {
         Box(Modifier.fillMaxSize()) {
             AppBackdrop()
             when {
