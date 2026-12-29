@@ -183,9 +183,9 @@ private fun AppBackdrop() {
     Box(Modifier.fillMaxSize().background(Brush.linearGradient(
         listOf(Color(0xFF090E1B), Color(0xFF101A31), Color(0xFF11152A))
     ))) {
-        Box(Modifier.align(Alignment.TopEnd).padding(top = 80.dp, end = (-90).dp)
+        Box(Modifier.align(Alignment.TopEnd).padding(top = 80.dp).offset(x = 90.dp)
             .size(260.dp).background(Color(0x223D77C9), CircleShape))
-        Box(Modifier.align(Alignment.BottomStart).padding(bottom = 100.dp, start = (-110).dp)
+        Box(Modifier.align(Alignment.BottomStart).padding(bottom = 100.dp).offset(x = (-110).dp)
             .size(280.dp).background(Color(0x2225A995), CircleShape))
     }
 }
