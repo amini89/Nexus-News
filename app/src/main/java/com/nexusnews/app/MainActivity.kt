@@ -6,9 +6,6 @@ import android.net.Uri
 import android.os.Bundle
 import android.text.Html
 import android.util.Xml
-import android.webkit.WebChromeClient
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -44,7 +41,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -69,7 +65,7 @@ private val sources = listOf(
     FeedSource("صدای آمریکا", "https://ir.voanews.com/api/zbtpil-vomx-tpeqiyp", Color(0xFF4D9BFF)),
     FeedSource("ایران اینترنشنال", "https://www.iranintl.com/feed", Color(0xFFFF9F43))
 )
-private data class LiveChannel(val name: String, val url: String, val color: Color, val detail: String)
+private data class LiveChannel(val name: String, val url: String, val color: Color, val detail: String, val fallbackUrl: String? = null)
 private val liveChannels = listOf(
     LiveChannel("BBC فارسی", "https://www.youtube.com/@BBCNewsPersian/live", Color(0xFFE84A58), "پخش زنده شبکه بی‌بی‌سی فارسی"),
     LiveChannel("VOA فارسی", "https://www.youtube.com/@VOAFarsi/live", Color(0xFF4D9BFF), "پخش زنده تلویزیون صدای آمریکا"),
@@ -406,10 +402,10 @@ private fun LivePlayerScreen(channel: LiveChannel, onBack: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(Color(0xFFFF526B)))
                 Spacer(Modifier.width(8.dp))
-                Text("پخش رسمی در یوتیوب", color = Color(0xFFFF9EAA), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("پخش رسمی شبکه", color = Color(0xFFFF9EAA), fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.height(6.dp))
-            Text("اگر پخش درون‌برنامه‌ای در دسترس نبود، از گزینه بازکردن در یوتیوب استفاده کنید.", color = Color(0xFF9EABC4), fontSize = 11.sp)
+            Text("پخش از وب‌سایت رسمی شبکه بارگذاری می‌شود. در صورت محدودیت پخش، نسخه جایگزین رسمی را باز کنید.", color = Color(0xFF9EABC4), fontSize = 11.sp)
         }
         AndroidView(
             modifier = Modifier.fillMaxWidth().weight(1f).padding(12.dp).clip(RoundedCornerShape(18.dp)),
@@ -425,8 +421,13 @@ private fun LivePlayerScreen(channel: LiveChannel, onBack: () -> Unit) {
                 }
             }
         )
-        Button(onClick = { openExternal(context, channel.url) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
-            Text("بازکردن پخش در یوتیوب")
+        Button(onClick = { openExternal(context, channel.url) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
+            Text("بازکردن وب‌سایت رسمی")
+        }
+        if (channel.fallbackUrl != null) {
+            TextButton(onClick = { openExternal(context, channel.fallbackUrl) }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                Text("نسخه جایگزین در یوتیوب رسمی", color = Color(0xFF9FC4FF))
+            }
         }
     }
 }
