@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.speech.tts.TextToSpeech
 import android.text.Html
 import android.util.Xml
 import android.webkit.WebChromeClient
@@ -25,6 +26,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Article
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Radio
+import androidx.compose.material.icons.outlined.VolumeUp
+import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.LiveTv
@@ -76,9 +81,14 @@ private val sources = listOf(
 )
 private data class LiveChannel(val name: String, val url: String, val color: Color, val detail: String, val fallbackUrl: String? = null)
 private val liveChannels = listOf(
-    LiveChannel("BBC فارسی", "https://www.bbc.com/persian", Color(0xFFE84A58), "پخش زنده از وب‌سایت رسمی بی‌بی‌سی فارسی"),
-    LiveChannel("VOA فارسی", "https://ir.voanews.com/live/video/86/8075068", Color(0xFF4D9BFF), "پخش زنده از وب‌سایت رسمی صدای آمریکا"),
-    LiveChannel("ایران اینترنشنال", "https://www.iranintl.com/fa/live", Color(0xFFFF9F43), "پخش زنده از وب‌سایت رسمی ایران اینترنشنال")
+    LiveChannel("BBC فارسی", "https://www.bbc.com/persian/watch/bbc_persian_tv/live", Color(0xFFE84A58), "پخش زنده رسمی BBC Persian TV"),
+    LiveChannel("VOA فارسی", "https://ir.voanews.com/live/video/86", Color(0xFF4D9BFF), "پخش زنده رسمی صدای آمریکا"),
+    LiveChannel("ایران اینترنشنال", "https://www.iranintl.com/fa/live", Color(0xFFFF9F43), "پخش زنده رسمی ایران اینترنشنال")
+)
+private val radioChannels = listOf(
+    LiveChannel("BBC World Service", "https://www.bbc.com/audio/live/bbc_world_service", Color(0xFFE84A58), "رادیوی زنده رسمی بی‌بی‌سی به زبان انگلیسی"),
+    LiveChannel("رادیو صدای آمریکا", "https://ir.voanews.com/live/audio/55", Color(0xFF4D9BFF), "پخش صوتی زنده رسمی VOA فارسی"),
+    LiveChannel("رادیو ایران اینترنشنال", "https://www.iranintl.com/fa/radio", Color(0xFFFF9F43), "صفحه رسمی پخش زنده رادیو ایران اینترنشنال")
 )
 
 class MainActivity : ComponentActivity() {
@@ -99,6 +109,7 @@ private fun NexusNewsApp() {
     var error by remember { mutableStateOf<String?>(null) }
     var tab by remember { mutableIntStateOf(0) }
     var filter by remember { mutableStateOf("همه") }
+    var ageFilter by remember { mutableStateOf("همه") }
     var query by remember { mutableStateOf("") }
     var selectedArticle by remember { mutableStateOf<NewsItem?>(null) }
     var selectedLive by remember { mutableStateOf<LiveChannel?>(null) }
@@ -162,21 +173,23 @@ private fun NexusNewsApp() {
                         NavigationBar(containerColor = Color(0xE610172A)) {
                             NavigationBarItem(tab == 0, { tab = 0 }, icon = { Icon(Icons.Outlined.Article, null) }, label = { Text("خبرها") })
                             NavigationBarItem(tab == 1, { tab = 1 }, icon = { Icon(Icons.Outlined.LiveTv, null) }, label = { Text("پخش زنده") })
-                            NavigationBarItem(tab == 2, { tab = 2 }, icon = { Icon(Icons.Outlined.BookmarkBorder, null) }, label = { Text("ذخیره‌شده") })
+                            NavigationBarItem(tab == 2, { tab = 2 }, icon = { Icon(Icons.Outlined.Radio, null) }, label = { Text("رادیو") })
+                            NavigationBarItem(tab == 3, { tab = 3 }, icon = { Icon(Icons.Outlined.BookmarkBorder, null) }, label = { Text("ذخیره‌شده") })
                         }
                     }
                 ) { padding ->
                     when (tab) {
                         0 -> NewsScreen(
-                            Modifier.padding(padding), news, loading, error, filter, query, savedLinks,
-                            { filter = it }, { query = it }, { scope.launch { refresh() } },
+                            Modifier.padding(padding), news, loading, error, filter, ageFilter, query, savedLinks,
+                            { filter = it }, { ageFilter = it }, { query = it }, { scope.launch { refresh() } },
                             { selectedArticle = it }, { toggleSaved(it) }
                         )
                         1 -> LiveChannelsScreen(Modifier.padding(padding)) { selectedLive = it }
+                        2 -> LiveChannelsScreen(Modifier.padding(padding), "رادیو زنده", "پخش صوتی رسمی شبکه‌ها", radioChannels) { selectedLive = it }
                         else -> NewsScreen(
                             Modifier.padding(padding), news.filter { savedLinks.contains(it.link) },
                             false, if (savedLinks.isEmpty()) "هنوز خبری ذخیره نکرده‌اید." else null,
-                            "همه", query, savedLinks, {}, { query = it },
+                            "همه", "همه", query, savedLinks, {}, {}, { query = it },
                             { scope.launch { refresh() } }, { selectedArticle = it },
                             { toggleSaved(it) }, true
                         )
@@ -214,13 +227,14 @@ private fun GlassCard(modifier: Modifier = Modifier, content: @Composable Column
 @Composable
 private fun NewsScreen(
     modifier: Modifier, news: List<NewsItem>, loading: Boolean, error: String?,
-    filter: String, query: String, savedLinks: Set<String>,
-    onFilter: (String) -> Unit, onQuery: (String) -> Unit, onRefresh: () -> Unit,
+    filter: String, ageFilter: String, query: String, savedLinks: Set<String>,
+    onFilter: (String) -> Unit, onAgeFilter: (String) -> Unit, onQuery: (String) -> Unit, onRefresh: () -> Unit,
     onOpen: (NewsItem) -> Unit, onSave: (NewsItem) -> Unit, savedMode: Boolean = false
 ) {
     val filters = listOf("همه") + sources.map { it.name }
     val visible = news.filter { item ->
         (filter == "همه" || item.source == filter) &&
+            (ageFilter == "همه" || (parseDate(item.published) > 0L && System.currentTimeMillis() - parseDate(item.published) <= ageMillis(ageFilter))) &&
             (query.isBlank() || item.title.contains(query, true) || item.description.contains(query, true))
     }
     Column(modifier.fillMaxSize()) {
@@ -252,6 +266,11 @@ private fun NewsScreen(
                     selected = filter == label, onClick = { onFilter(label) }, label = { Text(label) },
                     leadingIcon = if (filter == label) ({ Icon(Icons.Outlined.Tune, null, Modifier.size(16.dp)) }) else null
                 )
+            }
+        }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            listOf("یک ساعت", "۲۴ ساعت", "یک هفته", "یک ماه", "سه ماه", "شش ماه", "یک سال", "همه").forEach { label ->
+                FilterChip(selected = ageFilter == label, onClick = { onAgeFilter(label) }, label = { Text(label, fontSize = 11.sp) })
             }
         }
         if (loading && news.isEmpty()) {
@@ -334,15 +353,20 @@ private fun NewsCard(item: NewsItem, saved: Boolean, onOpen: () -> Unit, onSave:
 }
 
 @Composable
-private fun LiveChannelsScreen(modifier: Modifier, onSelect: (LiveChannel) -> Unit) {
+private fun LiveChannelsScreen(
+    modifier: Modifier, title: String = "پخش زنده شبکه‌ها",
+    subtitle: String = "ورود مستقیم به پخش رسمی هر شبکه",
+    channels: List<LiveChannel> = liveChannels,
+    onSelect: (LiveChannel) -> Unit
+) {
     Column(modifier.fillMaxSize()) {
         Column(Modifier.padding(horizontal = 20.dp, vertical = 22.dp)) {
             Text("NEXUS • LIVE", color = Color(0xFF9FC4FF), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-            Text("پخش زنده شبکه‌ها", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
-            Text("ورود مستقیم به پخش رسمی هر شبکه", color = Color(0xFF9EABC4), fontSize = 12.sp)
+            Text(title, color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
+            Text(subtitle, color = Color(0xFF9EABC4), fontSize = 12.sp)
         }
         LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            items(liveChannels) { channel ->
+            items(channels) { channel ->
                 GlassCard(Modifier.fillMaxWidth().clickable { onSelect(channel) }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(54.dp).clip(RoundedCornerShape(17.dp)).background(channel.color.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
