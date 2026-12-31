@@ -22,7 +22,7 @@ session.headers.update(HEADERS)
 
 def plain(value):
     value = re.sub(r"<[^>]+>", " ", value or "")
-    return re.sub(r"\\s+", " ", html.unescape(value)).strip()
+    return re.sub(r"\s+", " ", html.unescape(value)).strip()
 
 def image_for(entry):
     for item in entry.get("media_content", []) + entry.get("media_thumbnail", []):
@@ -31,8 +31,8 @@ def image_for(entry):
         if item.get("rel") == "enclosure" and item.get("type", "").startswith("image/"):
             return item.get("href")
     raw = entry.get("summary", "")
-    match = re.search(r'<img[^>]+src=["\\']([^"\\']+)', raw, re.I)
-    return urljoin(entry.get("link", ""), match.group(1)) if match else None
+    match = re.search(r"<img[^>]+src=([^ >]+)", raw, re.I)
+    return urljoin(entry.get("link", ""), match.group(1).strip(chr(34) + chr(39))) if match else None
 
 def load_state():
     url = f"https://api.github.com/repos/{GH_REPO}/contents/{STATE_PATH}"
